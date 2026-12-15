@@ -95,13 +95,17 @@ export default function App() {
     async function init() {
       setReady(false);
       setInitError('');
+      // 记下卡在哪一步：getTableList / getConfig / getFieldList，方便对照控制台排查
+      let step = 'getTableList';
       try {
         const list = await api!.getTableList();
         if (!alive) return;
         setTables(list);
 
+        step = 'getConfig';
         let next = await api!.getConfig();
         if (!next && list[0]) {
+          step = 'getFieldList';
           const fields = await api!.getFieldList(list[0].id);
           next = buildDefaultConfig(list[0].id, fields);
         }
@@ -129,7 +133,12 @@ export default function App() {
         setCategories(cats);
         setRanges(rng);
       } catch (error) {
-        console.error('[插件] 初始化失败：', error);
+        const raw = error as { message?: string; code?: number | string; log_id?: string; msg?: string };
+        console.error(
+          `[插件] 初始化失败（${step}）：`,
+          raw?.message ?? error,
+          { code: raw?.code, log_id: raw?.log_id, msg: raw?.msg },
+        );
         if (alive) {
           setConfig(null);
           setInitError(error instanceof Error ? error.message : String(error));

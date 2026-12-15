@@ -111,6 +111,19 @@ class SdkHost implements HostApi {
   }
 
   async getTableList(): Promise<TableMeta[]> {
+    /*
+     * 优先用 getTableMetaList：一次调用就带回全部表的 id 和表名，不用再对每张表
+     * 单独发 getName（N+1）。市场插件里 getName 会走宿主代理的 OpenAPI，应用未发布时
+     * 会被拒（currently in creation status）；getTableMetaList 由宿主本地返回，不受影响。
+     */
+    try {
+      const metas = await withTimeout(bitable.base.getTableMetaList(), 5000);
+      if (metas?.length) {
+        return metas.map(meta => ({ id: meta.id, name: meta.name || meta.id }));
+      }
+    } catch (error) {
+      console.warn('[插件] getTableMetaList 不可用，回退 getTableList：', error);
+    }
     const tables = await withTimeout(bitable.base.getTableList(), 5000);
     return withTimeout(
       Promise.all(tables.map(async table => ({ id: table.id, name: await table.getName() }))),
